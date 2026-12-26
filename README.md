@@ -95,6 +95,10 @@ git tag -a v1.1.0 -m "Arc Switch 1.1.0"
 git push origin v1.1.0
 ```
 
+## Community
+
+Read the [contributing guide](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), and [security policy](SECURITY.md). Use the [issue templates](https://github.com/AJAYMYTH/arc-switch/issues/new/choose) for bugs and feature requests.
+
 ## License
 
-The source uses the MIT license. The AppStream metadata uses CC0-1.0.
+Arc Switch is copyright 2026 JAVALI AJAYAKUMAR and licensed under the [MIT License](LICENSE). The AppStream metadata uses CC0-1.0.
