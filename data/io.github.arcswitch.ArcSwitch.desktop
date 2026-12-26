@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Arc Switch
+Comment=Monitor GPUs and choose where apps run
+Exec=arc-switch
+Icon=io.github.arcswitch.ArcSwitch
+Terminal=false
+Categories=System;Monitor;
+Keywords=GPU;Graphics;Hybrid;PRIME;Performance;Power;
+StartupNotify=true

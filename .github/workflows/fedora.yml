@@ -1,0 +1,30 @@
+name: Fedora RPM
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rpm:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora: [44, 45]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and test in Fedora
+        env:
+          FEDORA: ${{ matrix.fedora }}
+        run: |
+          docker run --rm -v "$PWD:/source" -w /source "fedora:$FEDORA" sh -eu -c '
+            dnf -y install rpm-build desktop-file-utils appstream python3-gobject
+            ./packaging/build-rpm.sh
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: arc-switch-fedora-${{ matrix.fedora }}
+          path: dist/*.rpm
+          if-no-files-found: error

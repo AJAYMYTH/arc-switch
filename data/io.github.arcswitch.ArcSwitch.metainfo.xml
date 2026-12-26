@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.arcswitch.ArcSwitch</id>
+  <name>Arc Switch</name>
+  <summary>Monitor GPU activity and route app launches</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.arcswitch">
+    <name>Arc Switch contributors</name>
+  </developer>
+  <description>
+    <p>Arc Switch shows GPU activity, runtime power state and graphics clients on Fedora desktops.</p>
+    <p>Launch apps on the primary or high-performance adapter, save per-app preferences and create desktop shortcuts. Supported Intel Arc A530M systems can enable runtime sleep from the dashboard.</p>
+  </description>
+  <launchable type="desktop-id">io.github.arcswitch.ArcSwitch.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-26">
+      <description><p>Fedora release with a new dashboard, adaptive GPU detection and an RPM package.</p></description>
+    </release>
+  </releases>
+</component>
