@@ -4,6 +4,20 @@
 
 Arc Switch is a native Fedora GPU monitor and app launcher. It shows live GPU engine activity, runtime power states and open GPU clients. Hybrid, Integrated and Dedicated profiles route new application launches.
 
+## 3D dashboard demo
+
+![Animated Arc Switch dashboard showing a 3D Intel Arc GPU and two spinning cooling fans](docs/media/3d-dashboard.gif)
+
+The GPU model responds to activity, and each fan's animation follows its measured RPM. The demo and screenshots use sample readings.
+
+## Screenshots
+
+![Hardware overview with animated hardware models and separate Intel UHD and Arc activity charts](docs/media/overview.png)
+
+| App launcher | Power and cooling |
+| --- | --- |
+| ![Hybrid launcher showing primary and high-performance GPU routes for sample apps](docs/media/launcher.png) | ![Arc runtime sleep controls, the Lenovo thermal profile selector, and live fan RPM](docs/media/cooling.png) |
+
 ## Install
 
 [GitHub Releases](https://github.com/AJAYMYTH/arc-switch/releases) provides RPMs for Fedora 44 and 45, checksums, and release notes. See [CHANGELOG.md](CHANGELOG.md) for the full history.
