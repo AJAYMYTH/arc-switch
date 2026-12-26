@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/AJAYMYTH/arc-switch/releases/latest#assets">Download the latest Fedora RPM</a></strong>
+  <strong><a href="https://github.com/AJAYMYTH/arc-switch/releases/latest">Download the latest Fedora RPM</a></strong>
 </p>
 
 Arc Switch is a native Fedora GPU monitor and app launcher. It shows live GPU engine activity, runtime power states and open GPU clients. Hybrid, Integrated and Dedicated profiles route new application launches.
