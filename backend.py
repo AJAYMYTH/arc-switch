@@ -22,14 +22,14 @@ ENTRY = "Desktop Entry"
 OWNED = "X-ArcSwitch-Managed"
 MODE_LABELS = {"hybrid": "Hybrid", "integrated": "Integrated", "dedicated": "Dedicated"}
 ARC_DEVICE_ID = "0x5697"
-ARC_SLEEP_RULE = (
+ARC_RULE_MATCH = (
     'ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", '
     'ATTR{device}=="0x5697", ATTR{class}=="0x03*", TEST=="power/control", '
-    'ATTR{power/control}="auto"\n'
 )
-ARC_SLEEP_FILE = Path("/etc/udev/rules.d/90-arc-switch-runtime-pm.rules")
+ARC_POWER_FILE = Path("/etc/udev/rules.d/90-arc-switch-runtime-pm.rules")
+ARC_POLICIES = ("auto", "on")
 APP_FILE = Path(__file__).with_name("arc-switch.py").resolve()
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 ICON_SIZES = (32, 64, 128, 256)
 VENDORS = {"0x8086": "Intel", "0x1002": "AMD", "0x10de": "NVIDIA",
            "0x1af4": "Virtio", "0x15ad": "VMware"}
@@ -549,33 +549,50 @@ def write_power_setting(path, content, graphical=True):
         raise OSError(message[-1] if message else "Administrator authorization was declined.")
 
 
-def allow_arc_sleep(graphical=True):
+def arc_power_control():
     gpu = discover().get("arc")
     if not is_supported_arc(gpu):
         raise ValueError("A supported Arc A530M driver was not found.")
     device = gpu.device.resolve()
     if not device.is_relative_to("/sys/devices") or read(device / "device") != ARC_DEVICE_ID:
         raise ValueError("Could not confirm the Arc power control path.")
-    control = device / "power/control"
+    return device / "power/control"
+
+
+def set_arc_power(policy, graphical=True):
+    if policy not in ARC_POLICIES:
+        raise ValueError("Unknown Arc runtime power policy.")
+    control = arc_power_control()
     current = read(control)
-    if current == "auto":
+    if current == policy:
         return
-    if current != "on":
+    if current not in ARC_POLICIES:
         raise ValueError("The Arc runtime power control is unavailable.")
-    write_power_setting(control, "auto\n", graphical)
-    if read(control) != "auto":
+    write_power_setting(control, policy + "\n", graphical)
+    if read(control) != policy:
         raise OSError("Fedora did not retain the Arc runtime power setting.")
 
 
-def install_arc_sleep_rule(graphical=True):
-    if not is_supported_arc(discover().get("arc")):
-        raise ValueError("The Arc A530M was not found.")
-    current = read(ARC_SLEEP_FILE)
-    if current == ARC_SLEEP_RULE.strip():
-        return
-    if ARC_SLEEP_FILE.is_symlink() or ARC_SLEEP_FILE.exists():
-        raise ValueError(f"A different rule already exists at {ARC_SLEEP_FILE}.")
-    write_power_setting(ARC_SLEEP_FILE, ARC_SLEEP_RULE, graphical)
-    if read(ARC_SLEEP_FILE) != ARC_SLEEP_RULE.strip():
-        raise OSError("Could not verify the Arc runtime power rule.")
+def arc_rule_for(policy):
+    return f'{ARC_RULE_MATCH}ATTR{{power/control}}="{policy}"'
 
+
+def arc_boot_policy():
+    if ARC_POWER_FILE.is_symlink():
+        return None
+    rule = read(ARC_POWER_FILE)
+    return next((policy for policy in ARC_POLICIES if rule == arc_rule_for(policy)), None)
+
+
+def save_arc_power_policy(graphical=True):
+    policy = read(arc_power_control())
+    if policy not in ARC_POLICIES:
+        raise ValueError("The Arc runtime power control is unavailable.")
+    existing = arc_boot_policy()
+    if existing == policy:
+        return
+    if ARC_POWER_FILE.is_symlink() or (ARC_POWER_FILE.exists() and existing is None):
+        raise ValueError(f"A different rule already exists at {ARC_POWER_FILE}.")
+    write_power_setting(ARC_POWER_FILE, arc_rule_for(policy) + "\n", graphical)
+    if arc_boot_policy() != policy:
+        raise OSError("Could not verify the Arc runtime power rule.")

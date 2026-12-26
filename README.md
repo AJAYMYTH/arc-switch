@@ -23,7 +23,8 @@ The second command is optional. If you installed an older source release, close 
 - **Hybrid** routes recognized games, graphics tools and apps marked high performance to the second GPU. Other apps use the primary GPU. Use the Launcher to set per-app overrides.
 - **Integrated** uses the primary adapter for all app launches managed by Arc Switch. **Dedicated** uses the second adapter. Firmware display routing, existing processes and unmodified desktop entries are outside these launch profiles.
 - Generated menu shortcuts follow the selected launch mode. For Steam, copy the required option into each game's **Properties → General → Launch Options**.
-- **Enable Arc sleep** is available on supported Intel Arc A530M systems with i915 or Xe. It asks Fedora for administrator approval to allow runtime suspend. **Keep after reboot** creates `/etc/udev/rules.d/90-arc-switch-runtime-pm.rules`. Remove that specific rule and reboot to undo the persistent setting. Arc Switch skips idle sensor reads that can interfere with sleep.
+- **Enable Arc sleep** lets Fedora suspend the Intel Arc A530M when idle. **Re-enable Arc** wakes it and keeps it awake. Both require administrator approval and work on supported systems using i915 or Xe. They leave the launch mode as selected.
+- **Keep after reboot** saves the current power setting to `/etc/udev/rules.d/90-arc-switch-runtime-pm.rules`. This can update a rule previously created by Arc Switch. Remove that specific rule and reboot to remove the boot-time override. Arc Switch skips idle sensor reads that can interfere with sleep.
 
 ## Hardware coverage
 
@@ -36,6 +37,7 @@ Open-source Mesa drivers use PCI-address-based PRIME selection. NVIDIA's proprie
 ```sh
 ./arc-switch.py probe
 ./arc-switch.py mode
+./arc-switch.py reenable-arc
 /usr/bin/python3 -B -m unittest discover -s tests -v
 ```
 
@@ -48,7 +50,7 @@ Create an empty GitHub repository, then run these commands from an extracted cop
 ```sh
 git init -b main
 git add .
-git commit -m "Release Arc Switch 1.0.0"
+git commit -m "Release Arc Switch 1.0.1"
 git remote add origin <your-GitHub-repository-URL>
 git push -u origin main
 ```

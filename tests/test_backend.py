@@ -64,5 +64,55 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(backend.profile_role("example.Game.desktop", "arc"), expected)
 
 
+class ArcPowerTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.control = self.root / "control"
+        self.rule = self.root / "90-arc-switch-runtime-pm.rules"
+        for target, value in [("arc_power_control", self.control), ("ARC_POWER_FILE", self.rule)]:
+            context = (patch.object(backend, target, return_value=value) if target == "arc_power_control"
+                       else patch.object(backend, target, value))
+            context.start()
+            self.addCleanup(context.stop)
+        context = patch.object(backend, "write_power_setting", side_effect=self.write)
+        self.write_policy = context.start()
+        self.addCleanup(context.stop)
+        self.control.write_text("auto\n")
+
+    def write(self, path, content, graphical=True):
+        path.write_text(content)
+
+    def test_reenable_can_be_reversed(self):
+        backend.set_arc_power("on")
+        self.assertEqual(self.control.read_text(), "on\n")
+        backend.set_arc_power("on")
+        self.write_policy.assert_called_once_with(self.control, "on\n", True)
+        backend.set_arc_power("auto")
+        self.assertEqual(self.control.read_text(), "auto\n")
+
+    def test_updates_previous_sleep_rule(self):
+        self.rule.write_text(backend.arc_rule_for("auto") + "\n")
+        self.control.write_text("on\n")
+        backend.save_arc_power_policy()
+        self.assertEqual(backend.arc_boot_policy(), "on")
+        self.assertIn('ATTR{power/control}="on"', self.rule.read_text())
+        backend.set_arc_power("auto")
+        backend.save_arc_power_policy()
+        self.assertEqual(backend.arc_boot_policy(), "auto")
+
+    def test_preserves_unrelated_rule(self):
+        self.rule.write_text("# user-owned rule\n")
+        with self.assertRaisesRegex(ValueError, "A different rule"):
+            backend.save_arc_power_policy()
+        self.write_policy.assert_not_called()
+
+    def test_reports_failed_power_write(self):
+        self.write_policy.side_effect = lambda *_: None
+        with self.assertRaisesRegex(OSError, "did not retain"):
+            backend.set_arc_power("on")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -327,14 +327,19 @@ def gui():
             self.power_panel.append(label("GPU power", "section-title"))
             self.monitor_status = label(style="muted")
             self.power_panel.append(self.monitor_status)
-            power_actions = box(False)
+            power_actions = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, halign=Gtk.Align.START,
+                                        max_children_per_line=3, column_spacing=8, row_spacing=6)
             self.sleep_button = Gtk.Button(label="Enable Arc sleep", sensitive=False,
                                            tooltip_text="Allow Fedora to suspend the Arc when idle")
-            self.sleep_button.connect("clicked", self.change_power, core.allow_arc_sleep)
+            self.sleep_button.connect("clicked", self.change_power, core.set_arc_power, "auto")
             power_actions.append(self.sleep_button)
+            self.wake_button = Gtk.Button(label="Re-enable Arc", sensitive=False,
+                                          tooltip_text="Wake the Intel Arc A530M and keep it awake")
+            self.wake_button.connect("clicked", self.change_power, core.set_arc_power, "on")
+            power_actions.append(self.wake_button)
             self.persist_button = Gtk.Button(label="Keep after reboot", sensitive=False,
-                                              tooltip_text="Install the boot-time policy for the Arc A530M")
-            self.persist_button.connect("clicked", self.change_power, core.install_arc_sleep_rule)
+                                              tooltip_text="Save the current Arc power setting for future boots")
+            self.persist_button.connect("clicked", self.change_power, core.save_arc_power_policy)
             power_actions.append(self.persist_button)
             self.power_panel.append(power_actions)
             self.power_feedback = label(style="muted")
@@ -351,14 +356,15 @@ def gui():
                     self.cards[role] = card
                     self.gpu_tiles.append(card)
 
-        def change_power(self, _button, operation):
+        def change_power(self, _button, operation, *arguments):
             if self.power_task is not None:
                 return
             self.sleep_button.set_sensitive(False)
+            self.wake_button.set_sensitive(False)
             self.persist_button.set_sensitive(False)
             self.power_feedback.set_text("Waiting for administrator authorization…")
             self.power_feedback.set_visible(True)
-            self.power_task = self.power_executor.submit(operation)
+            self.power_task = self.power_executor.submit(operation, *arguments)
             self.power_task.add_done_callback(lambda future: GLib.idle_add(self.power_done, future))
 
         def power_done(self, future):
@@ -402,6 +408,7 @@ def gui():
             arc = samples.get("arc")
             arc_sleep = core.is_supported_arc(self.gpus.get("arc"))
             self.sleep_button.set_visible(arc_sleep)
+            self.wake_button.set_visible(arc_sleep)
             self.persist_button.set_visible(arc_sleep)
             if not arc_sleep:
                 message = "The Fedora driver manages runtime power for this adapter."
@@ -414,13 +421,16 @@ def gui():
                     message = "Arc sleep is enabled. Workloads or displays using it can keep it awake."
             else:
                 message = "Arc runtime power controls are unavailable."
-            persistent = core.read(core.ARC_SLEEP_FILE) == core.ARC_SLEEP_RULE.strip()
-            if persistent and arc_sleep:
-                message += " Boot-time policy installed."
+            boot_policy = core.arc_boot_policy() if arc_sleep else None
+            if boot_policy == "auto":
+                message += " Sleep is enabled at boot."
+            elif boot_policy == "on":
+                message += " The Arc stays awake at boot."
             self.monitor_status.set_text(message)
-            self.sleep_button.set_sensitive(bool(arc and arc.policy == "on" and self.power_task is None))
-            self.persist_button.set_sensitive(bool(arc and arc.policy == "auto" and not persistent
-                                                   and self.power_task is None))
+            policy = arc.policy if arc_sleep and arc and self.power_task is None else None
+            self.sleep_button.set_sensitive(policy == "on")
+            self.wake_button.set_sensitive(policy == "auto")
+            self.persist_button.set_sensitive(policy in core.ARC_POLICIES and policy != boot_policy)
             return GLib.SOURCE_REMOVE
 
         def launch_page(self):
@@ -619,6 +629,8 @@ def main():
     modes.add_argument("value", nargs="?", choices=tuple(core.MODE_LABELS))
     sleep = commands.add_parser("enable-sleep", help="Allow the Arc to sleep when idle.")
     sleep.add_argument("--persist", action="store_true", help="Also apply this policy at boot.")
+    wake = commands.add_parser("reenable-arc", help="Wake the Arc and keep it awake.")
+    wake.add_argument("--persist", action="store_true", help="Also apply this policy at boot.")
     profile = commands.add_parser("profile", help=argparse.SUPPRESS)
     profile.add_argument("app_id")
     profile.add_argument("automatic", choices=("uhd", "arc"))
@@ -647,11 +659,12 @@ def main():
             if args.value:
                 core.persist_mode(args.value)
             print(core.gpu_mode())
-        elif args.mode == "enable-sleep":
-            core.allow_arc_sleep(graphical=False)
+        elif args.mode in ("enable-sleep", "reenable-arc"):
+            sleeping_allowed = args.mode == "enable-sleep"
+            core.set_arc_power("auto" if sleeping_allowed else "on", graphical=False)
             if args.persist:
-                core.install_arc_sleep_rule(graphical=False)
-            print("Arc runtime sleep is enabled.")
+                core.save_arc_power_policy(graphical=False)
+            print("Arc runtime sleep is enabled." if sleeping_allowed else "Fedora will keep the Arc awake.")
         elif args.mode in ("run", "profile"):
             command = args.command
             if command[:1] == ["--"]:
