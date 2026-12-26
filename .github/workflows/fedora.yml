@@ -1,27 +1,39 @@
-name: Fedora RPM
+name: Fedora CI
+
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   rpm:
+    name: Test and package Fedora ${{ matrix.fedora }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         fedora: [44, 45]
     steps:
       - uses: actions/checkout@v6
-      - name: Build and test in Fedora
+        with:
+          persist-credentials: false
+      - name: Run tests and build RPM
         env:
           FEDORA: ${{ matrix.fedora }}
         run: |
+          mkdir -p dist
           docker run --rm -v "$PWD:/source" -w /source "fedora:$FEDORA" sh -eu -c '
             dnf -y install rpm-build desktop-file-utils appstream python3-gobject python3-cairo
             ./packaging/build-rpm.sh
+            rpmkeys --checksig --nosignature dist/*.rpm
+            rpm -qpl dist/*.rpm > /tmp/arc-switch-payload
+            grep -Fx /usr/bin/arc-switch /tmp/arc-switch-payload
+            grep -Fx /usr/libexec/arc-switch/hardware_scene.py /tmp/arc-switch-payload
           '
       - uses: actions/upload-artifact@v6
         with:

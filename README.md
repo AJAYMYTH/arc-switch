@@ -1,8 +1,12 @@
+<img src="data/icons/io.github.arcswitch.ArcSwitch-128.png" width="96" height="96" alt="Arc Switch logo">
+
 # Arc Switch
 
 Arc Switch is a native Fedora GPU monitor and app launcher. It shows live GPU engine activity, runtime power states and open GPU clients. Hybrid, Integrated and Dedicated profiles route new application launches.
 
 ## Install
+
+[GitHub Releases](https://github.com/AJAYMYTH/arc-switch/releases) provides RPMs for Fedora 44 and 45, checksums, and release notes. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 **Fedora Workstation, KDE Plasma and other RPM-based Fedora desktops:** install the unsigned local RPM you built or downloaded from this project using `sudo dnf install ./arc-switch-*.noarch.rpm`. The application appears as **Arc Switch**. If an older user menu entry takes precedence, run `arc-switch` once from a terminal to upgrade that entry and its shortcuts.
 
@@ -48,18 +52,20 @@ Open-source Mesa drivers use PCI-address-based PRIME selection. NVIDIA's proprie
 /usr/bin/python3 -B -m unittest discover -s tests -v
 ```
 
-Install `rpm-build`, `desktop-file-utils`, `appstream` and `python3-gobject` for a local build. Run `./packaging/build-rpm.sh`. The resulting RPM is written to `dist/`. Build on the Fedora release you intend to target. The GitHub Actions workflow builds and tests Fedora 44 and 45 containers when pushed.
+Install `rpm-build`, `desktop-file-utils`, `appstream`, `python3-gobject`, and `python3-cairo` for a local build. Run `./packaging/build-rpm.sh`. The resulting RPM is written to `dist/`. Build on the Fedora release you intend to target. The GitHub Actions workflow builds and tests Fedora 44 and 45 containers when pushed.
 
-## Publish the source
+## CI and releases
 
-Create an empty GitHub repository, then run these commands from an extracted copy of the source archive. Replace the remote URL with your own.
+[Fedora CI](.github/workflows/fedora.yml) runs the test suite and builds RPMs for Fedora 44 and 45 on branch pushes and pull requests. Each job uploads its RPM.
+
+To publish a version, update the application version, RPM spec, and changelog, then push an annotated tag. [The release workflow](.github/workflows/release.yml) validates these inputs, reuses the Fedora CI jobs, and publishes both RPMs and their SHA-256 checksums to GitHub Releases.
 
 ```sh
-git init -b main
-git add .
-git commit -m "Release Arc Switch 1.1.0"
-git remote add origin <your-GitHub-repository-URL>
-git push -u origin main
+python3 packaging/release-notes.py v1.1.0
+git tag -a v1.1.0 -m "Arc Switch 1.1.0"
+git push origin v1.1.0
 ```
+
+## License
 
 The source uses the MIT license. The AppStream metadata uses CC0-1.0.

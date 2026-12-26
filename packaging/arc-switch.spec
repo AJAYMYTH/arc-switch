@@ -46,7 +46,7 @@ appstreamcli validate --no-net --override=url-homepage-missing=info data/*.metai
 
 %files
 %license LICENSE
-%doc README.md
+%doc README.md CHANGELOG.md
 %{_bindir}/arc-switch
 %{_libexecdir}/arc-switch/
 %{_datadir}/applications/io.github.arcswitch.ArcSwitch.desktop

@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate tag and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Match tag to the app and RPM versions
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 packaging/release-notes.py "$RELEASE_TAG"
+
+  packages:
+    name: Test and package release
+    needs: validate
+    uses: ./.github/workflows/fedora.yml
+
+  publish:
+    name: Publish GitHub Release
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: arc-switch-fedora-*
+          path: release-assets
+          merge-multiple: true
+      - name: Assemble and verify release files
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 packaging/release-notes.py "$RELEASE_TAG" > release-notes.md
+          version=${RELEASE_TAG#v}
+          cd release-assets
+          shopt -s nullglob
+          fedora44=("arc-switch-$version-"*.fc44.noarch.rpm)
+          fedora45=("arc-switch-$version-"*.fc45.noarch.rpm)
+          rpms=(*.rpm)
+          [[ ${#fedora44[@]} -eq 1 && ${#fedora45[@]} -eq 1 && ${#rpms[@]} -eq 2 ]]
+          sha256sum -- "${rpms[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Publish release and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets=(release-assets/*.rpm release-assets/SHA256SUMS)
+          if state=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$state" == true ]]; then
+              gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+              gh release edit "$RELEASE_TAG" --notes-file release-notes.md --draft=false
+            else
+              for asset in "${assets[@]}"; do
+                name=${asset##*/}
+                gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fx "$name"
+              done
+            fi
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag \
+              --title "Arc Switch ${RELEASE_TAG#v}" --notes-file release-notes.md
+          fi
