@@ -15,6 +15,9 @@
   <launchable type="desktop-id">io.github.arcswitch.ArcSwitch.desktop</launchable>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.2" date="2026-12-26">
+      <description><p>Add live Lenovo fan RPM, the Custom thermal profile and full-speed fan controls on supported hardware.</p></description>
+    </release>
     <release version="1.0.1" date="2026-12-26">
       <description><p>Add a Re-enable Arc button to wake the Intel Arc A530M and keep it awake.</p></description>
     </release>

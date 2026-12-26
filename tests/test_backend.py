@@ -114,5 +114,71 @@ class ArcPowerTests(unittest.TestCase):
             backend.set_arc_power("on")
 
 
+class CoolingTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.profile = self.root / "profile"
+        self.profile.write_text("custom")
+        self.first = self.root / "fan1_target"
+        self.second = self.root / "fan2_target"
+        self.first.write_text("0")
+        self.second.write_text("0")
+
+    def cooling(self):
+        return backend.Cooling(
+            self.profile,
+            self.profile.read_text().strip(),
+            ("balanced", "custom"),
+            (("fan1", 3500), ("fan2", 3700)),
+            tuple(backend.FanTarget(path, int(path.read_text()), maximum)
+                  for path, maximum in ((self.first, 5200), (self.second, 5500))),
+        )
+
+    def write(self, path, value, _graphical):
+        path.write_text(value)
+
+    def test_full_speed_uses_driver_maxima_and_auto_restores(self):
+        with (patch.object(backend, "cooling_status", side_effect=self.cooling),
+              patch.object(backend, "write_power_setting", side_effect=self.write)):
+            backend.set_fans_full_speed(True)
+            self.assertEqual(int(self.first.read_text()), 5200)
+            self.assertEqual(int(self.second.read_text()), 5500)
+            backend.set_fans_full_speed(False)
+            self.assertEqual(int(self.first.read_text()), 0)
+            self.assertEqual(int(self.second.read_text()), 0)
+
+    def test_read_only_fans_cannot_be_overridden(self):
+        cooling = backend.Cooling(speeds=(("fan1", 3600), ("fan2", 3900)))
+        with (patch.object(backend, "cooling_status", return_value=cooling),
+              patch.object(backend, "write_power_setting") as write):
+            with self.assertRaisesRegex(ValueError, "does not expose writable"):
+                backend.set_fans_full_speed(True)
+            write.assert_not_called()
+
+    def test_custom_is_required_for_full_speed(self):
+        self.profile.write_text("balanced")
+        with (patch.object(backend, "cooling_status", side_effect=self.cooling),
+              patch.object(backend, "write_power_setting", side_effect=self.write) as write):
+            with self.assertRaisesRegex(ValueError, "Apply the Lenovo Custom"):
+                backend.set_fans_full_speed(True)
+            write.assert_not_called()
+            backend.set_cooling_profile("custom")
+            self.assertEqual(self.profile.read_text().strip(), "custom")
+
+    def test_partial_failure_rolls_back_completed_fan(self):
+        def write_with_failure(path, value, graphical):
+            if path == self.second:
+                raise OSError("device write failed")
+            self.write(path, value, graphical)
+
+        with (patch.object(backend, "cooling_status", side_effect=self.cooling),
+              patch.object(backend, "write_power_setting", side_effect=write_with_failure)):
+            with self.assertRaisesRegex(OSError, "device write failed"):
+                backend.set_fans_full_speed(True)
+            self.assertEqual(int(self.first.read_text()), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 Name:           arc-switch
-Version:        1.0.1
+Version:        1.0.2
 Release:        1%{?dist}
 Summary:        GPU monitor and per-app graphics launcher
 License:        MIT AND CC0-1.0
@@ -53,6 +53,9 @@ appstreamcli validate --no-net --override=url-homepage-missing=info data/*.metai
 %{_datadir}/icons/hicolor/*/apps/io.github.arcswitch.ArcSwitch.png
 
 %changelog
+* Sat Dec 26 2026 Arc Switch contributors - 1.0.2-1
+- Add live Lenovo fan RPM and supported firmware cooling controls.
+
 * Sat Dec 26 2026 Arc Switch contributors - 1.0.1-1
 - Add a Re-enable Arc button and reversible boot-time power settings.
 

@@ -26,6 +26,12 @@ The second command is optional. If you installed an older source release, close 
 - **Enable Arc sleep** lets Fedora suspend the Intel Arc A530M when idle. **Re-enable Arc** wakes it and keeps it awake. Both require administrator approval and work on supported systems using i915 or Xe. They leave the launch mode as selected.
 - **Keep after reboot** saves the current power setting to `/etc/udev/rules.d/90-arc-switch-runtime-pm.rules`. This can update a rule previously created by Arc Switch. Remove that specific rule and reboot to remove the boot-time override. Arc Switch skips idle sensor reads that can interfere with sleep.
 
+## Lenovo cooling
+
+Open **Overview → Cooling** for the firmware profile and live fan RPM. Select **Custom** and click **Apply profile** to switch the Lenovo firmware profile. Changing a profile requests administrator authorization.
+
+**Full speed** sets supported Lenovo WMI fan targets to their firmware-reported maximum. **Automatic fans** returns those targets to firmware control. The buttons are available only where the kernel exposes writable targets and valid RPM bounds. Arc Switch does not modify fan curves, power limits or undocumented embedded-controller settings. The LOQ 15IAX9I used for testing exposes Custom and live RPM, with manual fan targets unavailable on its Fedora kernel.
+
 ## Hardware coverage
 
 Fedora's Linux DRM interface supplies adapter detection and available sensor readings. On common hybrid systems, the firmware's primary GPU or the Intel integrated controller is treated as the primary adapter. The second detected adapter is the high-performance launch target. The dashboard can report additional adapters. Systems with one adapter can monitor it and launch apps through the same interface.
@@ -50,7 +56,7 @@ Create an empty GitHub repository, then run these commands from an extracted cop
 ```sh
 git init -b main
 git add .
-git commit -m "Release Arc Switch 1.0.1"
+git commit -m "Release Arc Switch 1.0.2"
 git remote add origin <your-GitHub-repository-URL>
 git push -u origin main
 ```

@@ -29,7 +29,7 @@ ARC_RULE_MATCH = (
 ARC_POWER_FILE = Path("/etc/udev/rules.d/90-arc-switch-runtime-pm.rules")
 ARC_POLICIES = ("auto", "on")
 APP_FILE = Path(__file__).with_name("arc-switch.py").resolve()
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 ICON_SIZES = (32, 64, 128, 256)
 VENDORS = {"0x8086": "Intel", "0x1002": "AMD", "0x10de": "NVIDIA",
            "0x1af4": "Virtio", "0x15ad": "VMware"}
@@ -596,3 +596,119 @@ def save_arc_power_policy(graphical=True):
     write_power_setting(ARC_POWER_FILE, arc_rule_for(policy) + "\n", graphical)
     if arc_boot_policy() != policy:
         raise OSError("Could not verify the Arc runtime power rule.")
+
+
+COOLING_PROFILES = {
+    "low-power": "Low power",
+    "balanced": "Balanced",
+    "balanced-performance": "Balanced performance",
+    "performance": "Performance",
+    "max-power": "Max power",
+    "custom": "Custom",
+}
+
+
+@dataclass(frozen=True)
+class FanTarget:
+    path: Path
+    current: int
+    maximum: int
+
+
+@dataclass(frozen=True)
+class Cooling:
+    profile_path: Path | None = None
+    profile: str | None = None
+    choices: tuple = ()
+    speeds: tuple = ()
+    targets: tuple = ()
+
+
+def cooling_status(profile_root=Path("/sys/class/platform-profile"),
+                   hwmon_root=Path("/sys/class/hwmon")):
+    profile_path = None
+    profile = None
+    choices = ()
+    for entry in sorted(profile_root.glob("platform-profile-*")):
+        if read(entry / "name") != "lenovo-wmi-gamezone":
+            continue
+        candidate = (entry / "profile").resolve()
+        if not candidate.is_relative_to("/sys/devices") or not candidate.is_file():
+            continue
+        available = (read(entry / "choices") or "").split()
+        choices = tuple(item for item in available if item in COOLING_PROFILES)
+        profile_path = candidate
+        profile = read(candidate)
+        break
+
+    speeds = {}
+    targets = []
+    readers = {"yogafan": {}, "lenovo_wmi_other": {}}
+    for entry in sorted(hwmon_root.glob("hwmon*")):
+        driver = read(entry / "name")
+        if driver not in readers:
+            continue
+        for sensor in sorted(entry.glob("fan*_input")):
+            rpm = number(sensor)
+            if rpm is not None:
+                readers[driver][sensor.name.removesuffix("_input")] = rpm
+        if driver != "lenovo_wmi_other":
+            continue
+        for target in sorted(entry.glob("fan*_target")):
+            fan = target.name.removesuffix("_target")
+            maximum = number(entry / f"{fan}_max")
+            minimum = number(entry / f"{fan}_min")
+            step = number(entry / f"{fan}_div") or 1
+            current = number(target)
+            path = target.resolve()
+            if (maximum is None or minimum is None or current is None
+                    or not path.is_relative_to("/sys/devices")):
+                continue
+            maximum -= maximum % step
+            try:
+                writable = bool(path.stat().st_mode & 0o200)
+            except OSError:
+                continue
+            if writable and maximum >= max(minimum, 1):
+                targets.append(FanTarget(path, current, maximum))
+    speeds.update(readers["yogafan"])
+    speeds.update(readers["lenovo_wmi_other"])
+    return Cooling(profile_path, profile, choices, tuple(sorted(speeds.items())), tuple(targets))
+
+
+def set_cooling_profile(profile, graphical=True):
+    cooling = cooling_status()
+    if cooling.profile_path is None or profile not in cooling.choices:
+        raise ValueError("Fedora does not expose that Lenovo thermal profile.")
+    if cooling.profile == profile:
+        return
+    write_power_setting(cooling.profile_path, profile + "\n", graphical)
+    if read(cooling.profile_path) != profile:
+        raise OSError("The firmware did not retain the selected thermal profile.")
+
+
+def set_fans_full_speed(full_speed, graphical=True):
+    cooling = cooling_status()
+    if not cooling.targets:
+        raise ValueError("The Lenovo driver does not expose writable fan RPM targets.")
+    if full_speed and cooling.profile != "custom":
+        raise ValueError("Apply the Lenovo Custom thermal profile first.")
+    changed = []
+    try:
+        for fan in cooling.targets:
+            desired = fan.maximum if full_speed else 0
+            if desired != fan.current:
+                write_power_setting(fan.path, f"{desired}\n", graphical)
+                changed.append(fan)
+                if number(fan.path) != desired:
+                    raise OSError("The firmware did not retain a fan RPM target.")
+    except OSError:
+        rollback_failed = False
+        for fan in reversed(changed):
+            try:
+                write_power_setting(fan.path, f"{fan.current}\n", graphical)
+            except OSError:
+                rollback_failed = True
+        if rollback_failed:
+            raise OSError("Some fan targets could not be restored. Check the Cooling panel.")
+        raise

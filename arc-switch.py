@@ -347,7 +347,89 @@ def gui():
             self.power_feedback.set_visible(False)
             self.power_panel.append(self.power_feedback)
             content.append(self.power_panel)
+            content.append(self.cooling_page())
             return content
+
+        def cooling_page(self):
+            self.cooling_panel = box(spacing=9)
+            self.cooling_panel.add_css_class("power-panel")
+            self.cooling_panel.set_visible(False)
+            self.cooling_panel.append(label("Cooling", "section-title"))
+            self.cooling_status = label(style="muted")
+            self.cooling_panel.append(self.cooling_status)
+            self.cooling_info = label(style="muted")
+            self.cooling_panel.append(self.cooling_info)
+            profile_row = box(False, 8)
+            self.cooling_choices = ()
+            self.cooling_profile = Gtk.DropDown.new_from_strings([])
+            self.cooling_profile.set_tooltip_text("Lenovo thermal profile")
+            self.cooling_profile.connect("notify::selected", self.cooling_selection)
+            profile_row.append(self.cooling_profile)
+            self.cooling_apply = Gtk.Button(label="Apply profile", sensitive=False)
+            self.cooling_apply.connect("clicked", self.apply_cooling_profile)
+            profile_row.append(self.cooling_apply)
+            self.cooling_profile_row = profile_row
+            self.cooling_panel.append(profile_row)
+            fan_row = box(False, 8)
+            self.full_fans = Gtk.Button(label="Full speed", sensitive=False,
+                                        tooltip_text="Set supported fans to their firmware-reported maxima")
+            self.full_fans.connect("clicked", self.change_cooling, core.set_fans_full_speed, True)
+            fan_row.append(self.full_fans)
+            self.auto_fans = Gtk.Button(label="Automatic fans", sensitive=False,
+                                        tooltip_text="Return supported fans to firmware control")
+            self.auto_fans.connect("clicked", self.change_cooling, core.set_fans_full_speed, False)
+            fan_row.append(self.auto_fans)
+            self.cooling_panel.append(fan_row)
+            self.cooling_feedback = label(style="muted")
+            self.cooling_feedback.set_visible(False)
+            self.cooling_feedback.set_selectable(True)
+            self.cooling_panel.append(self.cooling_feedback)
+            self.cooling = core.Cooling()
+            return self.cooling_panel
+
+        def selected_cooling_profile(self):
+            index = self.cooling_profile.get_selected()
+            return self.cooling_choices[index] if index < len(self.cooling_choices) else None
+
+        def cooling_selection(self, *_args):
+            chosen = self.selected_cooling_profile()
+            self.cooling_apply.set_sensitive(bool(chosen and chosen != self.cooling.profile
+                                                  and self.power_task is None))
+
+        def apply_cooling_profile(self, button):
+            profile = self.selected_cooling_profile()
+            if profile in self.cooling_choices:
+                self.change_cooling(button, core.set_cooling_profile, profile)
+
+        def show_cooling(self, cooling):
+            old_profile = self.cooling.profile
+            self.cooling = cooling
+            self.cooling_panel.set_visible(bool(cooling.choices or cooling.speeds or cooling.targets))
+            self.cooling_profile_row.set_visible(bool(cooling.choices))
+            if self.cooling_choices != cooling.choices:
+                self.cooling_choices = cooling.choices
+                names = [core.COOLING_PROFILES[item] for item in self.cooling_choices]
+                self.cooling_profile.set_model(Gtk.StringList.new(names))
+            if cooling.profile != old_profile and cooling.profile in self.cooling_choices:
+                self.cooling_profile.set_selected(self.cooling_choices.index(cooling.profile))
+            self.cooling_selection()
+            rpm = "  ·  ".join(f"Fan {name.removeprefix('fan')} {speed:,} RPM" for name, speed in cooling.speeds)
+            self.cooling_status.set_text(rpm or "Fan RPM readings unavailable")
+            if not cooling.targets:
+                info = "Full-speed fan control is unavailable in the Lenovo driver on this system."
+            elif cooling.profile != "custom":
+                info = "Apply the Custom profile to set the supported fans to full speed."
+            elif all(fan.current == fan.maximum for fan in cooling.targets):
+                info = "Full speed requested. Compare the live RPM with the fans’ maximum targets."
+            else:
+                info = "Full speed uses the maximum RPM targets reported by Lenovo firmware."
+            if cooling.profile:
+                info = f"{core.COOLING_PROFILES.get(cooling.profile, cooling.profile)} profile. {info}"
+            self.cooling_info.set_text(info)
+            idle = self.power_task is None
+            self.full_fans.set_sensitive(idle and cooling.profile == "custom"
+                                         and any(fan.current != fan.maximum for fan in cooling.targets))
+            self.auto_fans.set_sensitive(idle and any(fan.current != 0 for fan in cooling.targets))
 
         def add_cards(self, gpus):
             for role in gpus:
@@ -357,24 +439,31 @@ def gui():
                     self.gpu_tiles.append(card)
 
         def change_power(self, _button, operation, *arguments):
+            self.change_hardware(self.power_feedback, "Arc power policy", operation, *arguments)
+
+        def change_cooling(self, _button, operation, *arguments):
+            self.change_hardware(self.cooling_feedback, "Cooling setting", operation, *arguments)
+
+        def change_hardware(self, feedback, name, operation, *arguments):
             if self.power_task is not None:
                 return
-            self.sleep_button.set_sensitive(False)
-            self.wake_button.set_sensitive(False)
-            self.persist_button.set_sensitive(False)
-            self.power_feedback.set_text("Waiting for administrator authorization…")
-            self.power_feedback.set_visible(True)
+            for button in (self.sleep_button, self.wake_button, self.persist_button,
+                           self.cooling_apply, self.full_fans, self.auto_fans):
+                button.set_sensitive(False)
+            feedback.set_text("Waiting for administrator authorization…")
+            feedback.set_visible(True)
             self.power_task = self.power_executor.submit(operation, *arguments)
-            self.power_task.add_done_callback(lambda future: GLib.idle_add(self.power_done, future))
+            self.power_task.add_done_callback(lambda future: GLib.idle_add(self.power_done, future, feedback, name))
 
-        def power_done(self, future):
+        def power_done(self, future, feedback, name):
             self.power_task = None
             try:
                 future.result()
             except (OSError, ValueError) as error:
-                self.power_feedback.set_text(f"Could not change the Arc power policy: {error}")
+                feedback.set_text(f"{name} could not be updated: {error}")
             else:
-                self.power_feedback.set_text("Arc power policy updated.")
+                feedback.set_text(f"{name} updated.")
+            self.task = None
             self.tick()
             return GLib.SOURCE_REMOVE
 
@@ -386,11 +475,13 @@ def gui():
 
         def collect(self):
             gpus = core.discover()
-            return gpus, self.monitor.sample(gpus)
+            return gpus, self.monitor.sample(gpus), core.cooling_status()
 
         def show_samples(self, future):
+            if future is not self.task:
+                return GLib.SOURCE_REMOVE
             try:
-                self.gpus, samples = future.result()
+                self.gpus, samples, cooling = future.result()
             except OSError as error:
                 self.monitor_status.set_text(f"GPU sampling failed: {error}")
                 return GLib.SOURCE_REMOVE
@@ -431,6 +522,7 @@ def gui():
             self.sleep_button.set_sensitive(policy == "on")
             self.wake_button.set_sensitive(policy == "auto")
             self.persist_button.set_sensitive(policy in core.ARC_POLICIES and policy != boot_policy)
+            self.show_cooling(cooling)
             return GLib.SOURCE_REMOVE
 
         def launch_page(self):
