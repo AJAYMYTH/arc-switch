@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 import time
+from math import tau
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -22,6 +23,7 @@ def gui():
     gi.require_version("Adw", "1")
     gi.require_foreign("cairo")
     from gi.repository import Adw, Gdk, Gtk
+    import hardware_scene as hardware
 
     css = b"""
     .control-bar { padding: 13px 22px; border-bottom: 1px solid alpha(currentColor, 0.12); }
@@ -40,6 +42,10 @@ def gui():
     .scale-label { font-size: 11px; opacity: 0.75; }
     .reading { font-weight: 690; font-feature-settings: "tnum"; }
     .plot { border-radius: 10px; }
+    .hardware-panel { background: @card_bg_color; border: 1px solid alpha(currentColor, 0.12);
+                      border-radius: 16px; padding: 13px; }
+    .hardware-heading { font-size: 15px; font-weight: 750; }
+    .hardware-reading { font-size: 13px; font-weight: 720; font-feature-settings: "tnum"; }
     .power-panel { border-radius: 16px; background: @card_bg_color;
                    border: 1px solid alpha(currentColor, 0.12); padding: 16px; }
     .listbox { background: @card_bg_color; border: 1px solid alpha(currentColor, 0.12);
@@ -83,6 +89,68 @@ def gui():
             image = Gtk.Image.new_from_icon_name(core.APP_ID)
         image.set_pixel_size(size)
         return image
+
+    class HardwareMotion(Gtk.DrawingArea):
+        def __init__(self, kind, index=0):
+            super().__init__(content_width=112 if kind == "fan" else 220, content_height=154,
+                             hexpand=True)
+            self.kind = kind
+            self.accent = hardware.ICE if kind == "gpu" or index == 1 else hardware.AMBER
+            self.value = None
+            self.awake = False
+            self.phase = index * .35
+            self.enabled = True
+            self.previous_frame = None
+            self.frame_callback = None
+            self.set_draw_func(self.draw_model)
+            self.connect("map", self.refresh_motion)
+            self.connect("unmap", self.stop_motion)
+
+        def update_model(self, value, awake=True, accent=None):
+            new_accent = accent or self.accent
+            if (value, awake, new_accent) != (self.value, self.awake, self.accent):
+                self.value, self.awake, self.accent = value, awake, new_accent
+                self.queue_draw()
+            self.refresh_motion()
+
+        def set_motion(self, enabled):
+            self.enabled = enabled
+            self.refresh_motion()
+
+        def rate(self):
+            if self.kind == "gpu":
+                return hardware.gpu_rate(self.value, self.awake)
+            return hardware.fan_rate(self.value)
+
+        def refresh_motion(self, *_args):
+            if self.enabled and self.get_mapped() and self.rate() > 0:
+                if self.frame_callback is None:
+                    self.frame_callback = self.add_tick_callback(self.animate)
+            else:
+                self.stop_motion()
+
+        def stop_motion(self, *_args):
+            if self.frame_callback is not None:
+                self.remove_tick_callback(self.frame_callback)
+                self.frame_callback = None
+            self.previous_frame = None
+
+        def animate(self, _widget, clock):
+            now = clock.get_frame_time()
+            if self.previous_frame is None:
+                self.previous_frame = now
+            elif now - self.previous_frame >= 41_000:
+                elapsed = min((now - self.previous_frame) / 1_000_000, .09)
+                self.phase = (self.phase + elapsed * self.rate()) % tau
+                self.previous_frame = now
+                self.queue_draw()
+            return GLib.SOURCE_CONTINUE
+
+        def draw_model(self, _widget, context, width, height):
+            if self.kind == "gpu":
+                hardware.draw_gpu(context, width, height, self.value, self.phase, self.awake, self.accent)
+            else:
+                hardware.draw_fan(context, width, height, self.value, self.phase, self.accent)
 
     class Card(Gtk.Box):
         def __init__(self, role):
@@ -220,7 +288,7 @@ def gui():
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.PREFER_DARK)
             self.gpus = core.discover()
             self.window = Adw.ApplicationWindow(application=self, title="Arc Switch",
-                                                default_width=1040, default_height=790,
+                                                default_width=1100, default_height=870,
                                                 icon_name=core.APP_ID)
             self.window.set_size_request(420, 450)
             header = Adw.HeaderBar()
@@ -242,7 +310,11 @@ def gui():
                                             "Launcher", "system-run-symbolic")
             compact = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 740px"))
             compact.add_setter(self.gpu_tiles, "min-children-per-line", 1)
+            compact.add_setter(self.hardware_row, "orientation", Gtk.Orientation.VERTICAL)
             self.window.add_breakpoint(compact)
+            self.stack.connect("notify::visible-child-name", self.refresh_motion)
+            Gtk.Settings.get_default().connect("notify::gtk-enable-animations", self.refresh_motion)
+            self.refresh_motion()
             try:
                 core.migrate_menu()
             except (OSError, GLib.Error, ValueError) as error:
@@ -310,8 +382,20 @@ def gui():
         def monitor_page(self):
             content = box(spacing=15)
             margins(content, 22)
-            content.append(label("GPU overview", "hero"))
-            content.append(label("Live activity, power state and open GPU clients", "muted"))
+            heading = box(False, 10)
+            heading_text = box(spacing=3)
+            heading_text.set_hexpand(True)
+            heading_text.append(label("Hardware overview", "hero"))
+            heading_text.append(label("GPU activity, fan speeds and power state", "muted"))
+            heading.append(heading_text)
+            self.motion_paused = Gtk.ToggleButton(icon_name="media-playback-pause-symbolic",
+                                                   tooltip_text="Pause hardware animation")
+            self.motion_paused.set_valign(Gtk.Align.CENTER)
+            self.motion_paused.connect("toggled", self.refresh_motion)
+            heading.append(self.motion_paused)
+            content.append(heading)
+            content.append(self.hardware_panel())
+            content.append(label("GPU telemetry", "section-title"))
             self.gpu_tiles = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                                          min_children_per_line=2 if len(self.gpus) > 1 else 1,
                                          max_children_per_line=2,
@@ -349,6 +433,85 @@ def gui():
             content.append(self.power_panel)
             content.append(self.cooling_page())
             return content
+
+        def hardware_panel(self):
+            self.hardware_row = box(False, 12)
+            gpu_panel = box(spacing=8)
+            gpu_panel.add_css_class("hardware-panel")
+            gpu_panel.set_hexpand(True)
+            gpu_header = box(False)
+            self.scene_gpu_name = label("Graphics adapter", "hardware-heading")
+            self.scene_gpu_name.set_hexpand(True)
+            gpu_header.append(self.scene_gpu_name)
+            self.scene_gpu_state = label("Detecting", "status")
+            self.scene_gpu_state.set_valign(Gtk.Align.CENTER)
+            gpu_header.append(self.scene_gpu_state)
+            gpu_panel.append(gpu_header)
+            self.scene_gpu = HardwareMotion("gpu")
+            self.scene_gpu.set_tooltip_text("Illustrative GPU model driven by live load and power state")
+            gpu_panel.append(self.scene_gpu)
+            self.scene_gpu_info = label("Waiting for GPU telemetry", "hardware-reading")
+            gpu_panel.append(self.scene_gpu_info)
+            self.hardware_row.append(gpu_panel)
+
+            fan_panel = box(spacing=8)
+            fan_panel.set_hexpand(True)
+            fan_panel.add_css_class("hardware-panel")
+            fan_panel.append(label("Cooling fans", "hardware-heading"))
+            fans = box(False, 8)
+            fans.set_homogeneous(True)
+            self.scene_fans = []
+            for index in range(2):
+                slot = box(spacing=8)
+                fan = HardwareMotion("fan", index)
+                fan.set_tooltip_text("Illustrative fan motion follows the measured RPM")
+                slot.append(fan)
+                caption = label(f"Fan {index + 1}", "hardware-reading")
+                slot.append(caption)
+                fans.append(slot)
+                self.scene_fans.append((fan, caption))
+            fan_panel.append(fans)
+            self.hardware_row.append(fan_panel)
+            return self.hardware_row
+
+        def refresh_motion(self, *_args):
+            settings_enabled = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+            paused = self.motion_paused.get_active()
+            running = settings_enabled and not paused and self.stack.get_visible_child_name() == "monitor"
+            self.motion_paused.set_sensitive(settings_enabled)
+            self.motion_paused.set_icon_name("media-playback-start-symbolic" if paused
+                                             else "media-playback-pause-symbolic")
+            self.motion_paused.set_tooltip_text(
+                "Hardware motion follows your system setting" if not settings_enabled else
+                "Resume hardware animation" if paused else "Pause hardware animation")
+            for visual in (self.scene_gpu, *(fan for fan, _ in self.scene_fans)):
+                visual.set_motion(running)
+
+        def show_hardware(self, samples, cooling):
+            role = "arc" if "arc" in self.gpus else "uhd"
+            gpu = self.gpus.get(role)
+            sample = samples.get(role, core.Sample())
+            load = sample.utilization if sample.utilization is not None else max(sample.engines.values(), default=None)
+            awake = sample.state == "Active"
+            self.scene_gpu_name.set_text(gpu.name if gpu else "Graphics adapter")
+            status = "Asleep" if sample.state == "Suspended" else sample.state
+            self.scene_gpu_state.set_text(status)
+            self.scene_gpu.update_model(load, awake, hardware.AMBER if role == "arc" else hardware.ICE)
+            if status == "Asleep":
+                info = "Runtime suspended"
+            elif load is not None:
+                info = f"{load:.0f}% GPU activity"
+            else:
+                info = "Activity unavailable"
+            self.scene_gpu_info.set_text(info)
+            for index, (fan, caption) in enumerate(self.scene_fans):
+                if index < len(cooling.speeds):
+                    name, rpm = cooling.speeds[index]
+                    caption.set_text(f"Fan {name.removeprefix('fan')}  ·  {rpm:,} RPM")
+                else:
+                    rpm = None
+                    caption.set_text(f"Fan {index + 1}  ·  RPM unavailable")
+                fan.update_model(rpm)
 
         def cooling_page(self):
             self.cooling_panel = box(spacing=9)
@@ -522,6 +685,7 @@ def gui():
             self.sleep_button.set_sensitive(policy == "on")
             self.wake_button.set_sensitive(policy == "auto")
             self.persist_button.set_sensitive(policy in core.ARC_POLICIES and policy != boot_policy)
+            self.show_hardware(samples, cooling)
             self.show_cooling(cooling)
             return GLib.SOURCE_REMOVE
 

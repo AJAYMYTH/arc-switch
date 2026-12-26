@@ -19,7 +19,8 @@ The second command is optional. If you installed an older source release, close 
 
 ## Use
 
-- **Overview** shows a 90-second graph and live telemetry for available DRM adapters. Sensors depend on the driver. An open GPU handle can be idle.
+- **Overview** shows a 3D hardware view, 90-second graphs and live telemetry for available DRM adapters. Sensors depend on the driver. An open GPU handle can be idle.
+- Fan motion follows measured RPM at a slower, readable animation rate. The GPU model tilts under load and holds still while idle or suspended. The models are drawn by Cairo without opening a separate GPU device. Use the pause button to freeze motion while telemetry updates. Arc Switch also follows Fedora's desktop animation setting.
 - **Hybrid** routes recognized games, graphics tools and apps marked high performance to the second GPU. Other apps use the primary GPU. Use the Launcher to set per-app overrides.
 - **Integrated** uses the primary adapter for all app launches managed by Arc Switch. **Dedicated** uses the second adapter. Firmware display routing, existing processes and unmodified desktop entries are outside these launch profiles.
 - Generated menu shortcuts follow the selected launch mode. For Steam, copy the required option into each game's **Properties → General → Launch Options**.
@@ -56,7 +57,7 @@ Create an empty GitHub repository, then run these commands from an extracted cop
 ```sh
 git init -b main
 git add .
-git commit -m "Release Arc Switch 1.0.2"
+git commit -m "Release Arc Switch 1.1.0"
 git remote add origin <your-GitHub-repository-URL>
 git push -u origin main
 ```

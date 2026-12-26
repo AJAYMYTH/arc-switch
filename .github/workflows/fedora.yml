@@ -20,7 +20,7 @@ jobs:
           FEDORA: ${{ matrix.fedora }}
         run: |
           docker run --rm -v "$PWD:/source" -w /source "fedora:$FEDORA" sh -eu -c '
-            dnf -y install rpm-build desktop-file-utils appstream python3-gobject
+            dnf -y install rpm-build desktop-file-utils appstream python3-gobject python3-cairo
             ./packaging/build-rpm.sh
           '
       - uses: actions/upload-artifact@v6

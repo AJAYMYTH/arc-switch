@@ -29,7 +29,7 @@ ARC_RULE_MATCH = (
 ARC_POWER_FILE = Path("/etc/udev/rules.d/90-arc-switch-runtime-pm.rules")
 ARC_POLICIES = ("auto", "on")
 APP_FILE = Path(__file__).with_name("arc-switch.py").resolve()
-VERSION = "1.0.2"
+VERSION = "1.1.0"
 ICON_SIZES = (32, 64, 128, 256)
 VENDORS = {"0x8086": "Intel", "0x1002": "AMD", "0x10de": "NVIDIA",
            "0x1af4": "Virtio", "0x15ad": "VMware"}

@@ -1,5 +1,5 @@
 Name:           arc-switch
-Version:        1.0.2
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        GPU monitor and per-app graphics launcher
 License:        MIT AND CC0-1.0
@@ -9,6 +9,7 @@ BuildArch:      noarch
 BuildRequires:  desktop-file-utils
 BuildRequires:  appstream
 BuildRequires:  python3-gobject
+BuildRequires:  python3-cairo
 Requires:       gtk4
 Requires:       libadwaita
 Requires:       python3-gobject
@@ -27,7 +28,7 @@ Arc Switch supports Hybrid, Integrated and Dedicated launch profiles.
 
 %install
 install -Dpm0755 packaging/arc-switch %{buildroot}%{_bindir}/arc-switch
-for file in arc-switch.py backend.py; do
+for file in arc-switch.py backend.py hardware_scene.py; do
     install -Dpm0644 "$file" "%{buildroot}%{_libexecdir}/arc-switch/$file"
 done
 desktop-file-install --dir=%{buildroot}%{_datadir}/applications data/*.desktop
@@ -53,6 +54,9 @@ appstreamcli validate --no-net --override=url-homepage-missing=info data/*.metai
 %{_datadir}/icons/hicolor/*/apps/io.github.arcswitch.ArcSwitch.png
 
 %changelog
+* Sat Dec 26 2026 Arc Switch contributors - 1.1.0-1
+- Add a responsive hardware overview with 3D GPU and fan animations.
+
 * Sat Dec 26 2026 Arc Switch contributors - 1.0.2-1
 - Add live Lenovo fan RPM and supported firmware cooling controls.
 
