@@ -1,6 +1,8 @@
-<img src="data/icons/io.github.arcswitch.ArcSwitch-128.png" width="96" height="96" alt="Arc Switch logo">
+<p align="center">
+  <img src="data/icons/io.github.arcswitch.ArcSwitch-128.png" width="96" height="96" alt="Arc Switch logo">
+</p>
 
-# Arc Switch
+<h1 align="center">Arc Switch</h1>
 
 Arc Switch is a native Fedora GPU monitor and app launcher. It shows live GPU engine activity, runtime power states and open GPU clients. Hybrid, Integrated and Dedicated profiles route new application launches.
 
