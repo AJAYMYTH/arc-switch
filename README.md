@@ -4,6 +4,17 @@
 
 <h1 align="center">Arc Switch</h1>
 
+<p align="center">
+  <a href="https://github.com/AJAYMYTH/arc-switch/actions/workflows/fedora.yml"><img src="https://github.com/AJAYMYTH/arc-switch/actions/workflows/fedora.yml/badge.svg?branch=main&amp;event=push" alt="Fedora CI status"></a>
+  <a href="https://github.com/AJAYMYTH/arc-switch/releases/latest"><img src="https://img.shields.io/github/v/release/AJAYMYTH/arc-switch" alt="Latest Arc Switch release"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Fedora-44%20%7C%2045-294172?logo=fedora&amp;logoColor=white" alt="Fedora 44 and 45"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/AJAYMYTH/arc-switch/releases/latest#assets">Download the latest Fedora RPM</a></strong>
+</p>
+
 Arc Switch is a native Fedora GPU monitor and app launcher. It shows live GPU engine activity, runtime power states and open GPU clients. Hybrid, Integrated and Dedicated profiles route new application launches.
 
 ## 3D dashboard demo
@@ -23,6 +34,8 @@ The GPU model responds to activity, and each fan's animation follows its measure
 ## Install
 
 [GitHub Releases](https://github.com/AJAYMYTH/arc-switch/releases) provides RPMs for Fedora 44 and 45, checksums, and release notes. See [CHANGELOG.md](CHANGELOG.md) for the full history.
+
+**v1.1.0 direct downloads** · [Fedora 44](https://github.com/AJAYMYTH/arc-switch/releases/download/v1.1.0/arc-switch-1.1.0-1.fc44.noarch.rpm) · [Fedora 45](https://github.com/AJAYMYTH/arc-switch/releases/download/v1.1.0/arc-switch-1.1.0-1.fc45.noarch.rpm)
 
 **Fedora Workstation, KDE Plasma and other RPM-based Fedora desktops:** install the unsigned local RPM you built or downloaded from this project using `sudo dnf install ./arc-switch-*.noarch.rpm`. The application appears as **Arc Switch**. If an older user menu entry takes precedence, run `arc-switch` once from a terminal to upgrade that entry and its shortcuts.
 
